@@ -26,6 +26,90 @@ local IsSecret = Style.IsSecret
 local Present = Style.Present
 local IsSecretTable = Style.IsSecretTable
 local Safe = Style.Safe
+local ReadBool = Style.ReadBool
+
+--------------------------------------------------------------------------------
+-- Stealable-buff highlight
+--
+-- Four strips lining the inside edge of the icon, so a buff worth purging wears
+-- a coloured frame without the art being covered. Four textures rather than
+-- one ring because there is no ring asset to slice, and the client shows and
+-- tints each registered texture on its own anyway. Only buff rows carry them.
+--------------------------------------------------------------------------------
+
+local function LayoutHighlight(button)
+    local strips = button.pufSteal
+    if not strips then return end
+
+    local icon = button.pufIcon
+    local width = 2 * Style.PixelSize(button)
+    local top, bottom, left, right = strips[1], strips[2], strips[3], strips[4]
+
+    top:ClearAllPoints()
+    top:SetPoint("TOPLEFT", icon, "TOPLEFT")
+    top:SetPoint("TOPRIGHT", icon, "TOPRIGHT")
+    top:SetHeight(width)
+
+    bottom:ClearAllPoints()
+    bottom:SetPoint("BOTTOMLEFT", icon, "BOTTOMLEFT")
+    bottom:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT")
+    bottom:SetHeight(width)
+
+    left:ClearAllPoints()
+    left:SetPoint("TOPLEFT", icon, "TOPLEFT")
+    left:SetPoint("BOTTOMLEFT", icon, "BOTTOMLEFT")
+    left:SetWidth(width)
+
+    right:ClearAllPoints()
+    right:SetPoint("TOPRIGHT", icon, "TOPRIGHT")
+    right:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT")
+    right:SetWidth(width)
+end
+
+local function EnsureHighlight(button)
+    if button.pufSteal then return button.pufSteal end
+
+    local strips = {}
+    for index = 1, 4 do
+        -- Above the icon art, below the stack count and the cooldown swipe.
+        local strip = button:CreateTexture(nil, "ARTWORK", nil, 1)
+        strip:SetTexture(Style.FLAT)
+        strips[index] = strip
+    end
+    button.pufSteal = strips
+    LayoutHighlight(button)
+    return strips
+end
+
+local function ShowHighlight(button, color)
+    local strips = button.pufSteal
+    if not strips then return end
+    for _, strip in ipairs(strips) do
+        if color then
+            strip:SetVertexColor(color.r, color.g, color.b, 1)
+            strip:Show()
+        else
+            strip:Hide()
+        end
+    end
+end
+
+-- Hand the strips to the client, which shows them only on a buff the player can
+-- purge or steal. Hidden for good if the client will not take them, so a
+-- refused registration never leaves a white frame on every buff.
+local function RegisterHighlight(button)
+    local options = Style.GetStealableHighlightOptions()
+    if not options or type(button.AddDispelTypeTexture) ~= "function" then return end
+
+    local strips = EnsureHighlight(button)
+    for _, strip in ipairs(strips) do
+        local ok = pcall(button.AddDispelTypeTexture, button, strip, options)
+        if not ok then
+            ShowHighlight(button, nil)
+            return
+        end
+    end
+end
 
 --------------------------------------------------------------------------------
 -- Shared button styling
@@ -78,6 +162,9 @@ local function DecorateButton(button, size, cfg)
     -- until the client has drawn a number on it.
     button.pufCfg = cfg
     Style.ApplyCountdownFont(button.pufCooldown, cfg)
+
+    -- Strip thickness is in real pixels, so it follows a scale change too.
+    LayoutHighlight(button)
 
     return button
 end
@@ -229,8 +316,14 @@ end
 --------------------------------------------------------------------------------
 
 function AuraRow:BuildContainer()
+    self.containerDeferred = nil
+
     if not Style.SupportsAuraContainer() then
         self.containerFailReason = Style.GetAuraContainerReason()
+        -- A probe refused only because it landed in combat is not an answer.
+        -- Without a retry the row stays on the scan path - which shows nothing
+        -- while auras are restricted, in PvP above all - until the next layout.
+        self.containerDeferred = InCombatLockdown() and true or nil
         return false
     end
 
@@ -288,6 +381,11 @@ function AuraRow:BuildContainer()
             -- AddDispelTypeTexture, not SetAuraBorder: 12.1.5 removed that alias,
             -- and the pcall would have swallowed the nil call without a word.
             pcall(button.AddDispelTypeTexture, button, button.pufBorder)
+            -- Buff rows also get the purgeable-buff frame, so an enemy's
+            -- dispellable buffs stand out from the rest.
+            if self.baseFilter == "HELPFUL" then
+                RegisterHighlight(button)
+            end
             pcall(button.SetMouseMotionEnabled, button, true)
         end,
     })
@@ -324,6 +422,10 @@ function AuraRow:GetButton(index)
     end
 
     DecorateButton(button, self.size, self.cfg)
+    if self.baseFilter == "HELPFUL" and not button.pufSteal then
+        EnsureHighlight(button)
+        ShowHighlight(button, nil)
+    end
 
     button:ClearAllPoints()
     button:SetPoint("LEFT", self.frame, "LEFT", (index - 1) * (self.size + self.spacing), 0)
@@ -424,6 +526,18 @@ function AuraRow:UpdateFallback()
                     end
                 else
                     SetBorderColor(button, Style.Colors.border)
+
+                    -- Readable here, so ask directly what the container path
+                    -- leaves to the client: can the player remove this buff?
+                    local highlight
+                    if ReadBool(aura.isStealable) then
+                        local dispel = aura.dispelName
+                        if not IsSecret(dispel) and dispel ~= nil then
+                            highlight = Style.BuffHighlightColors[dispel]
+                        end
+                        highlight = highlight or Style.BuffHighlightColors.none
+                    end
+                    ShowHighlight(button, highlight)
                 end
             end)
 
@@ -469,6 +583,13 @@ end
 function AuraRow:Update()
     -- Layout has to have run first, otherwise there is no capacity to scan for.
     if not self.enabled or not self.count then return end
+
+    -- Built while in combat and so stuck on the scan path: try the container
+    -- again at the first aura update out of combat.
+    if not self.usingContainer and self.containerDeferred and not InCombatLockdown() then
+        self:Rebuild()
+        return
+    end
 
     if self.usingContainer then
         -- Addon-callable dirty mark; the container does the actual refresh.

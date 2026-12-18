@@ -67,8 +67,9 @@ function UnitFrame.New(_, key, unit)
     health:SetValue(100)
     self.health = health
 
-    -- Near-black under the fill, so the missing part of the bar reads as
-    -- missing rather than as a dimmer copy of the colour.
+    -- Under the fill, so it is what the missing part of the bar looks like.
+    -- Near-black by default, so a loss reads as missing rather than as a
+    -- dimmer copy of the colour; healthMissingColor recolours it.
     local healthBase = health:CreateTexture(nil, "BACKGROUND", nil, -1)
     healthBase:SetAllPoints(health)
     healthBase:SetColorTexture(barBg.r, barBg.g, barBg.b, 1)
@@ -473,6 +474,9 @@ function UnitFrame:UpdateColors()
     local color = Style.GetUnitColor(self.unit, cfg)
     self.health:SetStatusBarColor(color.r, color.g, color.b)
     self.healthBg:SetVertexColor(color.r, color.g, color.b, cfg.healthBgAlpha or 0.22)
+
+    local missing = cfg.healthMissingColor or Style.Colors.barBg
+    self.healthBase:SetColorTexture(missing.r or 0, missing.g or 0, missing.b or 0, 1)
 
     local powerColor = Style.GetPowerColor(self.unit, cfg)
     self.power:SetStatusBarColor(powerColor.r, powerColor.g, powerColor.b)

@@ -144,6 +144,13 @@ local ENTRIES = {
         min = 0, max = 0.6, step = 0.02, unit = "percent",
     },
     {
+        key = "healthMissingColor", label = "Missing Health Colour", kind = "color",
+        section = "bars",
+        desc = "The colour of the empty part of the health bar - the health the "
+            .. "unit has lost. The Empty Bar Tint is drawn over it; set that to "
+            .. "zero to see this colour exactly.",
+    },
+    {
         key = "bgAlpha", label = "Background Opacity", kind = "slider",
         section = "bars",
         min = 0, max = 1, step = 0.05, unit = "percent",

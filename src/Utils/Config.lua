@@ -59,6 +59,10 @@ local function UnitDefaults(overrides)
         healthColor = { r = 0, g = 0, b = 0 },
         -- How much of the bar colour bleeds into the empty portion of the bar.
         healthBgAlpha = 0.3,
+        -- The colour behind the fill: what the health a unit has lost looks
+        -- like. Defaults to the near-black every bar sits on, so nothing
+        -- changes until somebody picks a colour that makes a loss stand out.
+        healthMissingColor = { r = 0.067, g = 0.067, b = 0.067 },
         showPower = true,
         powerHeight = 6,
         -- "power" colours the bar by the resource (blue mana, red rage),
