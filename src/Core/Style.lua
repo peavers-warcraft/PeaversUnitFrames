@@ -371,6 +371,93 @@ Style.DebuffColors = {
     none = { r = 0.70, g = 0.15, b = 0.15 },
 }
 
+-- Frame drawn round a buff the player can purge or steal, keyed by its dispel
+-- type. Only ever shown on buffs the client itself calls stealable, which in
+-- practice means an enemy's: the point is to spot what is worth dispelling.
+Style.BuffHighlightColors = {
+    Magic = { r = 0.25, g = 0.65, b = 1.00 },
+    Enrage = { r = 1.00, g = 0.40, b = 0.10 },
+    none = { r = 1.00, g = 0.82, b = 0.00 },
+}
+
+--------------------------------------------------------------------------------
+-- Stealable-buff highlight (AuraContainer path)
+--
+-- The aura data is secret, so the addon cannot ask whether a buff is purgeable.
+-- The client can: a texture registered on an AuraButton through
+-- AddDispelTypeTexture is shown, hidden and tinted by the client per aura, and
+-- its stealableFilter option limits that to buffs the player can remove. Built
+-- once and shared by every button, because the client copies the options on
+-- each registration anyway.
+--
+-- Returns nil on a client without the stealable filter. Without it the texture
+-- would light up on every typed buff - most buffs are Magic - which is noise,
+-- not a highlight.
+--------------------------------------------------------------------------------
+
+-- Dispel type ids as the client's colour curve sees them: a step curve, so each
+-- colour holds until the next id.
+local HIGHLIGHT_CURVE_POINTS = {
+    { 0, "none" }, { 1, "Magic" }, { 2, "none" }, { 9, "Enrage" }, { 10, "none" },
+}
+
+local highlightOptions
+
+local function BuildHighlightColors()
+    local colors = Style.BuffHighlightColors
+    local curveUtil = C_CurveUtil
+    local curveType = Enum and Enum.LuaCurveType and Enum.LuaCurveType.Step
+
+    if curveUtil and curveUtil.CreateColorCurve and curveType ~= nil then
+        local curve = curveUtil.CreateColorCurve()
+        if curve then
+            curve:SetType(curveType)
+            for _, point in ipairs(HIGHLIGHT_CURVE_POINTS) do
+                local c = colors[point[2]]
+                curve:AddPoint(point[1], CreateColor(c.r, c.g, c.b, 1))
+            end
+            return "customDispelColorCurve", curve
+        end
+    end
+
+    local function C(c) return CreateColor(c.r, c.g, c.b, 1) end
+    local none = C(colors.none)
+    local map = {
+        Magic = C(colors.Magic), Enrage = C(colors.Enrage),
+        Curse = none, Disease = none, Poison = none, Bleed = none,
+        None = none,
+    }
+    map[""] = none
+    return "customDispelColorMap", map
+end
+
+function Style.GetStealableHighlightOptions()
+    if highlightOptions ~= nil then return highlightOptions or nil end
+    highlightOptions = false
+
+    local stealable = Enum and Enum.CustomAuraButtonDispelTypeStealableFilter
+    local styles = Enum and Enum.CustomAuraButtonDispelTypeTextureStyle
+    if not (stealable and stealable.Stealable ~= nil and styles and styles.PreserveAsset ~= nil) then
+        return nil
+    end
+    if not CreateColor then return nil end
+
+    local ok, key, colors = pcall(BuildHighlightColors)
+    if not ok or not key then return nil end
+
+    highlightOptions = {
+        showWhenHarmful = false,
+        showWhenHelpful = true,
+        showWithoutDispelType = true,
+        stealableFilter = stealable.Stealable,
+        -- Keep our flat texture and only tint it, rather than swapping in the
+        -- client's border art.
+        style = styles.PreserveAsset,
+        [key] = colors,
+    }
+    return highlightOptions
+end
+
 local FLAT = "Interface\\Buttons\\WHITE8x8"
 Style.FLAT = FLAT
 
@@ -847,6 +934,8 @@ function Style.Diagnose(unit)
         tostring(Style.Caps.healthPercent), tostring(Style.Caps.powerPercent),
         tostring(ScaleTo100 ~= nil), tostring(Style.Caps.barInterpolation),
         tostring(Style.Caps.timerDuration), tostring(Style.SupportsAuraContainer()))
+
+    add("caps: stealableHighlight=%s", tostring(Style.GetStealableHighlightOptions() ~= nil))
 
     add("unit '%s': exists=%s", unit, tostring(Style.Exists(unit)))
 
