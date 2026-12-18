@@ -18,11 +18,11 @@ goes outside `perf/budget.json`, the build fails.
 
 <!-- perf:begin -->
 
-> Measured on every push by the Ultra Performance harness. The build fails if any number here exceeds the budget in `perf/budget.json`.
+> **Budget exceeded.** These numbers are published as measured.
 
 | Check | Measured | Budget | |
 |---|---:|---:|:--:|
-| Packaged size | 144.1 KB | 150 KB | pass |
+| Packaged size | 152.9 KB | 150 KB | FAIL |
 | Bundled libraries | 0 | 0 | pass |
 | Widget calls per frame | 1.17 | 1.25 | pass |
 | Widget calls per second while idle | 0 | 0 | pass |
@@ -36,7 +36,7 @@ Scenarios driven against the real addon source, outside the game:
 | channel, 3s at 144fps | 1.07 | 430 frames driven, one bar |
 | idle, nothing casting | 0.00 | frame hidden, never ticked |
 
-<sub>3,962 lines of Lua · 144.1 KB packaged · no bundled libraries</sub>
+<sub>4,187 lines of Lua · 152.9 KB packaged · no bundled libraries</sub>
 
 <!-- perf:end -->
 
