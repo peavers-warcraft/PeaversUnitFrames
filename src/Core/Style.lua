@@ -435,8 +435,10 @@ function Style.GetStealableHighlightOptions()
     if highlightOptions ~= nil then return highlightOptions or nil end
     highlightOptions = false
 
-    local stealable = Enum and Enum.CustomAuraButtonDispelTypeStealableFilter
-    local styles = Enum and Enum.CustomAuraButtonDispelTypeTextureStyle
+    -- Retail and Forever only; Era, TBC and Mists have neither enum.
+    local enum = _G.Enum
+    local stealable = enum and enum.CustomAuraButtonDispelTypeStealableFilter
+    local styles = enum and enum.CustomAuraButtonDispelTypeTextureStyle
     if not (stealable and stealable.Stealable ~= nil and styles and styles.PreserveAsset ~= nil) then
         return nil
     end
